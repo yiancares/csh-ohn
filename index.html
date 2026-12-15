@@ -422,7 +422,7 @@ a{color:#0F7479;text-decoration:none}a:hover{color:#C9474E}
 </a>
 </div>
 </div>
-<form id="bookForm" style="flex: 1 1 500px; min-width: 0; background: #fff; border-radius: 8px; border-top: 6px solid #E98A8E; padding: 34px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px">
+<form id="bookForm" style="position: relative; flex: 1 1 500px; min-width: 0; background: #fff; border-radius: 8px; border-top: 6px solid #E98A8E; padding: 34px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px">
 <div style="grid-column: 1 / -1; font-size: 24px; font-weight: 700; color: #2F3542">線上預約表單</div>
 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 17px; font-weight: 500">姓名<input name="姓名" type="text" required style="font: inherit; font-weight: 400; padding: 12px 14px; border: 1px solid #C8D3D6; border-radius: 6px"></label>
 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 17px; font-weight: 500">公司名稱<input name="公司名稱" type="text" style="font: inherit; font-weight: 400; padding: 12px 14px; border: 1px solid #C8D3D6; border-radius: 6px"></label>
@@ -431,6 +431,8 @@ a{color:#0F7479;text-decoration:none}a:hover{color:#C9474E}
 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 17px; font-weight: 500">員工人數<input name="員工人數" type="text" placeholder="例如：150 人" style="font: inherit; font-weight: 400; padding: 12px 14px; border: 1px solid #C8D3D6; border-radius: 6px"></label>
 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 17px; font-weight: 500">需求項目<select name="需求項目" style="font: inherit; font-weight: 400; padding: 12px 14px; border: 1px solid #C8D3D6; border-radius: 6px; background: #fff"><option>臨場健康服務</option><option>教育訓練／健康講座</option><option>兩者皆需要</option><option>其他</option></select></label>
 <label style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; font-size: 17px; font-weight: 500">需求說明<textarea name="需求說明" rows="4" placeholder="例如：產業類別、是否有特別危害健康作業、希望的服務時間" style="font: inherit; font-weight: 400; padding: 12px 14px; border: 1px solid #C8D3D6; border-radius: 6px"></textarea></label>
+<div aria-hidden="true" style="position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden"><label>網站<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+<label style="grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 10px; font-size: 16px; color: #4A5060"><input name="同意" type="checkbox" required style="width: 20px; height: 20px; margin-top: 4px; flex: 0 0 auto">我同意中山附醫職業衛生護理中心蒐集上述資料，僅用於聯繫與安排本次服務。</label>
 <button type="submit" style="grid-column: 1 / -1; background: #D2565C; color: #fff; border: 0; border-radius: 6px; padding: 16px; font: inherit; font-size: 19px; font-weight: 700; cursor: pointer">送出預約</button>
 <div id="formNote" role="status" style="grid-column: 1 / -1; font-size: 16px; color: #0F7479"></div>
 </form>
@@ -519,14 +521,36 @@ a{color:#0F7479;text-decoration:none}a:hover{color:#C9474E}
 </div>
 
 <script>
-document.getElementById('bookForm').addEventListener('submit',function(e){
+// 預約表單：送到 Google Apps Script，寫入試算表並寄信到中心信箱
+var SCRIPT_URL = '';  // 部署 Apps Script 後，把「網頁應用程式網址」貼在這裡
+var FIELDS = ['姓名','公司名稱','聯絡電話','方便聯絡時段','員工人數','需求項目','需求說明'];
+document.getElementById('bookForm').addEventListener('submit', function (e) {
   e.preventDefault();
-  var f=e.target, lines=[];
-  ['姓名','公司名稱','聯絡電話','方便聯絡時段','員工人數','需求項目','需求說明'].forEach(function(k){var el=f.elements[k]; if(el) lines.push(k+'：'+(el.value||''));});
-  if(!f.elements['姓名'].value||!f.elements['聯絡電話'].value){alert('請填寫姓名與聯絡電話');return;}
-  var subject='【線上預約】'+(f.elements['公司名稱'].value||f.elements['姓名'].value)+'－'+f.elements['需求項目'].value;
-  location.href='mailto:cshohn@csh.org.tw?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(lines.join('\n'));
-  document.getElementById('formNote').textContent='已開啟您的郵件程式，請按「傳送」完成預約。如未開啟，請來電 04-3609-5999 分機 81218。';
+  var f = e.target, note = document.getElementById('formNote'), btn = f.querySelector('button[type=submit]');
+  if (!f.elements['姓名'].value.trim() || !f.elements['聯絡電話'].value.trim()) { note.style.color = '#C9474E'; note.textContent = '請填寫姓名與聯絡電話。'; return; }
+  if (f.elements['方便聯絡時段'].selectedIndex === 0) { note.style.color = '#C9474E'; note.textContent = '請選擇方便聯絡的時段。'; return; }
+  if (!SCRIPT_URL) {
+    var lines = FIELDS.map(function (k) { return k + '：' + (f.elements[k].value || ''); });
+    var subject = '【線上預約】' + (f.elements['公司名稱'].value || f.elements['姓名'].value) + '－' + f.elements['需求項目'].value;
+    location.href = 'mailto:cshohn@csh.org.tw?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(lines.join('\n'));
+    note.style.color = '#0F7479'; note.textContent = '已開啟您的郵件程式，請按「傳送」完成預約。';
+    return;
+  }
+  var data = new URLSearchParams();
+  FIELDS.concat(['website']).forEach(function (k) { data.append(k, f.elements[k].value || ''); });
+  btn.disabled = true; btn.textContent = '送出中…'; note.style.color = '#0F7479'; note.textContent = '';
+  fetch(SCRIPT_URL, { method: 'POST', body: data })
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      if (!res.ok) throw new Error(res.error || 'failed');
+      f.reset(); note.style.color = '#0F7479';
+      note.textContent = '已收到您的預約，我們將於服務時間內與您聯繫，謝謝！';
+    })
+    .catch(function () {
+      note.style.color = '#C9474E';
+      note.textContent = '送出失敗，請稍後再試，或來電 04-3609-5999 分機 81218。';
+    })
+    .finally(function () { btn.disabled = false; btn.textContent = '送出預約'; });
 });
 </script>
 </body>
