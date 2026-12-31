@@ -2,6 +2,7 @@
  * 中山附醫職業衛生護理中心｜網站線上預約表單
  * 收到預約時：1) 寫入這份試算表的「預約紀錄」工作表  2) 寄通知信到中心信箱
  */
+const SHEET_ID = '（預約紀錄試算表 ID，見 Apps Script 專案）';
 const TO = 'cshohn@csh.org.tw';
 const SHEET_NAME = '預約紀錄';
 const FIELDS = ['姓名', '公司名稱', '聯絡電話', '方便聯絡時段', '員工人數', '需求項目', '需求說明'];
@@ -19,9 +20,13 @@ function doPost(e) {
     };
     const values = FIELDS.map(f => clean(p[f]));
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = SpreadsheetApp.openById(SHEET_ID);
     const sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
-    if (sh.getLastRow() === 0) sh.appendRow(['送出時間'].concat(FIELDS).concat(['處理狀態']));
+    if (sh.getLastRow() === 0) {
+      sh.appendRow(['送出時間'].concat(FIELDS).concat(['處理狀態']));
+      sh.setFrozenRows(1);
+      sh.getRange('B:I').setNumberFormat('@');             // 純文字，電話開頭的 0 才不會不見
+    }
     sh.appendRow([new Date()].concat(values).concat(['待聯繫']));
 
     const body = FIELDS.map((f, i) => f + '：' + values[i]).join('\n')
