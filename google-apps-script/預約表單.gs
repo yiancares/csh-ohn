@@ -13,11 +13,8 @@ function doPost(e) {
     if (p.website) return json_({ ok: true });            // 擋機器人：隱藏欄位有值就略過
     if (!p['姓名'] || !p['聯絡電話']) return json_({ ok: false, error: '缺少必填欄位' });
 
-    const clean = v => {                                     // 限長度、防試算表公式注入
-      let s = String(v || '').slice(0, 1000).trim();
-      if (/^[=+\-@]/.test(s)) s = "'" + s;
-      return s;
-    };
+    const clean = v => String(v || '').slice(0, 1000).trim();   // 限長度
+    const asText = s => (s ? "'" + s : '');                    // 一律存成純文字：保留電話開頭的 0、防公式注入
     const values = FIELDS.map(f => clean(p[f]));
 
     const ss = SpreadsheetApp.openById(SHEET_ID);
@@ -27,7 +24,7 @@ function doPost(e) {
       sh.setFrozenRows(1);
       sh.getRange('B:I').setNumberFormat('@');             // 純文字，電話開頭的 0 才不會不見
     }
-    sh.appendRow([new Date()].concat(values).concat(['待聯繫']));
+    sh.appendRow([new Date()].concat(values.map(asText)).concat(['待聯繫']));
 
     const body = FIELDS.map((f, i) => f + '：' + values[i]).join('\n')
       + '\n\n預約紀錄試算表：' + ss.getUrl()
